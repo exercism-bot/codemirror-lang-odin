@@ -129,3 +129,18 @@ main :: proc() {
 ==>
 
 SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,VariableDeclaration(DeclName,":","=",CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))),DeferStatement(defer,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),")")))),DeferStatement(defer,IfStatement(if,Identifier,Block(BlockBrace,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))),"}"))),"}"))))
+
+# A list may end on its comma, because the brace behind it ends the statement
+
+package main
+
+read :: proc() -> (int, Error) {
+	if failed {
+		return 0, .Unknown,
+	}
+	return 1, nil
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),"->",Results(Parameters("(",Parameter(Identifier),",",Parameter(Identifier),")")),Block(BlockBrace,IfStatement(if,Identifier,Block(BlockBrace,ReturnStatement(return,Number,",",ImplicitMember(".",MemberName(Identifier)),","),"}")),ReturnStatement(return,Number,",",Nil),"}"))))

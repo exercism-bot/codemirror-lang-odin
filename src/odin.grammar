@@ -4,7 +4,7 @@
 // that ships with it.
 //
 // Odin's own tokenizer and parser are written in Odin and ship in `core:odin`,
-// so this grammar is a reading of those rather than of a specification. Six
+// so this grammar is a reading of those rather than of a specification. Seven
 // things in them cannot be written down as a grammar, and they are the only
 // places this file leaves the page and asks tokens.ts for help.
 //
@@ -35,6 +35,11 @@
 // it holds something. Odin turns the operator off while it reads the head of a
 // `for`, and the tokenizer here does the same by handing a range clause an `in`
 // of its own, where only a range clause could stand.
+//
+// **A number may end in its point.** `1.` is a float and `1..<n` is a range
+// from 1, and a token rule reads as far as it can, so it would take the range's
+// first dot for the point of the number. Numbers are scanned in tokens.ts,
+// where the character behind the dot can be looked at first.
 //
 // **Block comments nest.** `/* /* */ */` is one comment in Odin, which no
 // regular token can count.
@@ -193,7 +198,9 @@ SwitchBody { BlockBrace CaseClause* "}" }
 
 CaseClause { kw<"case"> (expression ("," expression)*)? ":" statementList }
 
-ReturnStatement { kw<"return"> (!statement expression (!list "," expression)*)? }
+// A return list may end on its comma, which Odin accepts because the closing
+// brace behind it ends the statement.
+ReturnStatement { kw<"return"> (!statement expression (!list "," expression?)*)? }
 
 DeferStatement { kw<"defer"> statement }
 
@@ -349,10 +356,11 @@ TernaryExpression {
 
 ProcedureType { procedureSignature ~procBody }
 
-// A procedure's body is a brace or nothing. Odin also allows `do` and one
+// A procedure's body is a brace or nothing, the second being how a foreign
+// block declares what it does not define. Odin also allows `do` and one
 // statement here, but nothing in its own standard library writes that, and
-// letting an unbraced statement end where a procedure literal may stand costs
-// the parser far more than the form is worth.
+// letting an unbraced statement end where a procedure literal may stand is what
+// the parser generator runs out of memory over.
 ProcedureLiteral {
   procedureSignature ~procBody (WhereClause (!tag procTag)*)? (Block | Undefined)
 }
@@ -572,6 +580,8 @@ semi { ";" | insertedSemi }
 
 @external tokens rangeIn from "./tokens" { RangeIn[@name=in] }
 
+@external tokens numbers from "./tokens" { Number }
+
 
 @external tokens semicolons from "./tokens" { insertedSemi }
 
@@ -588,16 +598,7 @@ semi { ";" | insertedSemi }
 
   digit { $[0-9] }
 
-  digits { digit (digit | "_")* }
-
   identifier[@export] { letter (letter | digit)* }
-
-  Number {
-    "0" $[bodz] $[0-9a-zA-Z_]+ |
-    "0x" $[0-9a-fA-F_]+ |
-    "0h" $[0-9a-fA-F_]+ |
-    (digits ("." digits)? | "." digits) ($[eE] $[+\-]? digits)? $[ijk]?
-  }
 
   String[isolate] { '"' (![\\\n"] | "\\" ![\n])* '"'? }
 
@@ -627,9 +628,8 @@ semi { ";" | insertedSemi }
 
   @precedence { Undefined, ArrowOp, AssignOp, "-" }
   @precedence { AssignOp, "<<", ">>", "&&", "||", "&~", "%%", CompareOp, "&", "|", "~", "%", "!" }
-  @precedence { RangeOp, Number, "." }
+  @precedence { RangeOp, "." }
   @precedence { FileTag, Directive }
-  @precedence { Number, identifier }
 }
 
 @detectDelim

@@ -115,3 +115,24 @@ run :: proc() {
 ==>
 
 SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureGroup(proc,BlockBrace,Identifier,",",Identifier,"}")),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,VariableDeclaration(DeclName,":","=",ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",Identifier),")"),"->",Results(Identifier),Block(BlockBrace,ReturnStatement(return,Identifier),"}"))),ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))),"}"))))
+
+# A number is read the way Odin's own scanner reads one
+
+package main
+
+RATIO :: 1.
+HALF :: .5
+MASK :: 0x_FF
+BITS :: 0b1010
+BIG :: 1_000_000
+SMALL :: 1.5e-3
+TURN :: 2i
+
+main :: proc() {
+	for i in 0..<10 {
+	}
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ConstantDeclaration(DeclName,ConstDefine,Number),ConstantDeclaration(DeclName,ConstDefine,Number),ConstantDeclaration(DeclName,ConstDefine,Number),ConstantDeclaration(DeclName,ConstDefine,Number),ConstantDeclaration(DeclName,ConstDefine,Number),ConstantDeclaration(DeclName,ConstDefine,Number),ConstantDeclaration(DeclName,ConstDefine,Number),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,ForStatement(for,RangeClause(Identifier,in,BinaryExpression(Number,RangeOp,Number)),Block(BlockBrace,"}")),"}"))))

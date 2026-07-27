@@ -50,17 +50,18 @@ assertions, ranges, labels, and the automatic semicolons that make almost all of
 this readable without one.
 
 Measured against the 1090 files of the standard library that ships with the
-compiler, 99.72% parse with no error node. What is left is three files: two
-constructs the grammar leaves out on purpose, described below, and one
-documentation stub in `base:builtin` that is not compiled as ordinary Odin.
+compiler, 99.91% parse with no error node. The one file left is `base:builtin`,
+which describes the compiler's built-in procedures in a notation Odin's own
+parser rejects as well (`-> (A, B, C, ...)`), and which the compiler never reads
+as ordinary Odin.
 
 The corpus does not ship with this package. It is BSD-3 and belongs to the Odin
 project, so `test/corpus.ts` takes the path to your own copy of it.
 
 ## What a tokenizer has to settle
 
-Almost all of Odin can be written down as a grammar. Six things cannot, and they
-are the whole of `tokens.ts`.
+Almost all of Odin can be written down as a grammar. Seven things cannot, and
+they are the whole of `tokens.ts`.
 
 **A newline can end a statement.** Odin inserts a semicolon at a line break when
 the token in front of it could end one, which is why almost no Odin source
@@ -95,6 +96,13 @@ asks whether a set holds something. Odin turns the operator off while it reads
 the head of a `for`, and the tokenizer does the same by handing a range clause
 an `in` of its own, where only a range clause could stand.
 
+**A number may end in its point.** `1.` is a float and `1..<n` is a range from
+1. A token rule reads as far as it can and would take the range's first dot for
+the point of the number, so numbers are scanned by hand, where the character
+behind the dot can be looked at first. Odin's own scanner does the same, and the
+one here is a reading of it, down to the letters that count as digits in `0z`
+and `0h`.
+
 **Block comments nest.** `/* /* */ */` is one comment in Odin rather than two,
 which no regular token can count.
 
@@ -112,15 +120,7 @@ tag behind, so one rule shape serves all three. It accepts a tag where only a
 struct may carry one, which is the usual trade: a grammar that is wrong about
 what the compiler will reject and right about what it will accept.
 
-**A `do` body on a procedure literal is left out.** `f :: proc() do g()` is legal
-and appears nowhere in the standard library. Letting an unbraced statement end
-where a procedure literal may stand costs the parser more than the form is
-worth.
-
-**A trailing comma in a return list is left out.** `return a, b,` is accepted by
-the compiler and written once in the whole standard library, and the ambiguity
-it opens against the inserted semicolon costs more to carry than it settles.
-
-**A float may not end in its point.** `1.` is a float and `1..<n` is a range
-from 1, and a token rule reads as far as it can, so the first would eat the
-range's first dot. Write `1.0`.
+**A `do` body on a procedure literal is left out.** `f :: proc() do g()` is
+legal and appears nowhere in the standard library. Letting an unbraced statement
+end where a procedure literal may stand is what the parser generator runs out of
+memory over, so the one form the grammar refuses is the one nobody writes.

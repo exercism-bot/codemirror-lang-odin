@@ -11,4 +11,4 @@ stream mode to fall back on, which is what other languages without a grammar
 get.
 
 The grammar was developed against the 1090 files of the standard library that
-ships with the compiler, of which 99.72% parse with no error node.
+ships with the compiler, of which 99.91% parse with no error node.
