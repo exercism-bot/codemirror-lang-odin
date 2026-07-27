@@ -1,0 +1,112 @@
+# The doubled colon says what is being declared
+
+package main
+
+MAX :: 100
+Point :: struct {
+	x, y: f32,
+}
+main :: proc() {
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ConstantDeclaration(DeclName,ConstDefine,Number),TypeDeclaration(DeclName,TypeDefine,StructType(struct,BlockBrace,Field(DeclName,",",DeclName,":",Identifier),",","}")),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,"}"))))
+
+# A variable leaves out its type, or its value, or neither
+
+package main
+
+x := 1
+y: int
+z: int = 2
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),VariableDeclaration(DeclName,":","=",Number),VariableDeclaration(DeclName,":",TypeAnnotation(Identifier)),VariableDeclaration(DeclName,":",TypeAnnotation(Identifier),"=",Number))
+
+# A procedure names what it takes and what it gives back
+
+package main
+
+mid :: proc(a, b: int, round := false) -> (n: int, ok: bool) {
+	return (a + b) / 2, true
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,",",DeclName,":",Identifier),",",Parameter(DeclName,":","=",Boolean),")"),"->",Results(Parameters("(",Parameter(DeclName,":",Identifier),",",Parameter(DeclName,":",Identifier),")")),Block(BlockBrace,ReturnStatement(return,BinaryExpression(ParenExpression("(",BinaryExpression(Identifier,ArithOp("+"),Identifier),")"),ArithOp("/"),Number),",",Boolean),"}"))))
+
+# A struct field carries a tag, a union holds one of several types
+
+package main
+
+Span :: struct #packed {
+	start: int `fmt:"d"`,
+	using rest: Rest,
+}
+Value :: union {
+	int,
+	string,
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),TypeDeclaration(DeclName,TypeDefine,StructType(struct,Directive,BlockBrace,Field(DeclName,":",Identifier,RawString),",",Field(using,DeclName,":",Identifier),",","}")),TypeDeclaration(DeclName,TypeDefine,UnionType(union,BlockBrace,Identifier,",",Identifier,",","}")))
+
+# An enum names its members and may say what they are counted in
+
+package main
+
+Colour :: enum u8 {
+	Red = 1,
+	Green,
+	_ = 8,
+}
+Flags :: bit_set[Colour; u8]
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),TypeDeclaration(DeclName,TypeDefine,EnumType(enum,Identifier,BlockBrace,EnumMember(MemberName(Identifier),"=",Number),",",EnumMember(MemberName(Identifier)),",",EnumMember(Wildcard,"=",Number),",","}")),ConstantDeclaration(DeclName,ConstDefine,BitSetType(bit_set,"[",Identifier,";",Identifier,"]")))
+
+# A polymorphic procedure declares its own types
+
+package main
+
+sum :: proc(xs: []$T/[$N]$E) -> T where intrinsics.type_is_numeric(E) {
+	return xs[0]
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",ArrayType("[","]",PolyType("$",Identifier,"/",ArrayType("[",PolyType("$",Identifier),"]",PolyType("$",Identifier))))),")"),"->",Results(Identifier),WhereClause(where,CallExpression(MemberExpression(Identifier,".",MemberName(Identifier)),Arguments("(",Argument(Identifier),")"))),Block(BlockBrace,ReturnStatement(return,IndexExpression(Identifier,"[",Number,"]")),"}"))))
+
+# A foreign block declares what somebody else compiled
+
+package main
+
+foreign import lib {
+	"system:c",
+	LIBC,
+}
+
+@(default_calling_convention="c")
+foreign lib {
+	puts :: proc(s: cstring) -> i32 ---
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ForeignImportDeclaration(foreign,import,ImportAlias(Identifier),BlockBrace,String,",",Identifier,",","}"),AttributedStatement(Attribute("@","(",AttributeItem(Identifier,"=",String),")"),ForeignBlock(foreign,Identifier,Block(BlockBrace,ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",Identifier),")"),"->",Results(Identifier),Undefined)),"}"))))
+
+# An import may be renamed, or brought in unnamed
+
+package main
+
+import "core:fmt"
+import str "core:strings"
+import _ "vendor:libc"
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ImportDeclaration(import,String),ImportDeclaration(import,ImportAlias(Identifier),String),ImportDeclaration(import,ImportAlias(Wildcard),String))

@@ -1,0 +1,42 @@
+// lezer-generator writes parser.terms.js next to the parser it generates. Only
+// the terms the external tokenizers use are declared here; the rest of the file
+// is the parser's own business.
+export declare const LineComment: number
+export declare const BlockComment: number
+export declare const FileTag: number
+export declare const BlockBrace: number
+export declare const LiteralBrace: number
+export declare const ProcDefine: number
+export declare const TypeDefine: number
+export declare const ConstDefine: number
+export declare const DeclName: number
+export declare const LabelName: number
+export declare const RangeIn: number
+export declare const insertedSemi: number
+export declare const space: number
+export declare const identifier: number
+export declare const Number: number
+export declare const String: number
+export declare const RawString: number
+export declare const Rune: number
+export declare const Undefined: number
+export declare const Boolean: number
+export declare const Nil: number
+export declare const Wildcard: number
+export declare const closeParen: number
+export declare const closeBracket: number
+export declare const closeBrace: number
+export declare const pointer: number
+export declare const question: number
+export declare const _break: number
+export declare const _continue: number
+export declare const _return: number
+export declare const fallthrough: number
+export declare const context: number
+export declare const typeid: number
+export declare const or_return: number
+export declare const or_break: number
+export declare const or_continue: number
+export declare const not: number
+export declare const _else: number
+export declare const where: number

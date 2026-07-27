@@ -1,0 +1,635 @@
+// Odin grammar for the Lezer parser system.
+//
+// Written against Odin dev-2025-04, and measured against the standard library
+// that ships with it.
+//
+// Odin's own tokenizer and parser are written in Odin and ship in `core:odin`,
+// so this grammar is a reading of those rather than of a specification. Six
+// things in them cannot be written down as a grammar, and they are the only
+// places this file leaves the page and asks tokens.ts for help.
+//
+// **A newline can end a statement.** Odin inserts a semicolon at a line break
+// when the token in front of it could end a statement, which is why almost no
+// Odin source writes one. tokens.ts carries that rule, and every statement here
+// ends with `semi` because of it.
+//
+// **A brace is two different things.** `if x == Foo {` opens a body and
+// `x := Foo{}` opens a compound literal, and the same character spells either.
+// Odin settles it by where the brace stands, so the tokenizer asks the parser
+// whether a body could stand here and lets the answer decide.
+//
+// **A name is not an expression.** `x, y := f()` and `x, y = f()` are the same
+// two names and the same comma; only the operator behind them differs, and an
+// LR parser cannot hold both readings open that long. Odin's parser reads the
+// list and then looks for the colon, and the tokenizer here does the same thing
+// one word earlier: an identifier that a colon follows is a DeclName, and every
+// other identifier is an expression.
+//
+// **`::` says what is being declared.** `main :: proc() {}` declares a
+// procedure, `Point :: struct {}` a type, and `MAX :: 100` a constant. The
+// three read identically until the value is over, which is far too late to name
+// the node a highlighter wants, so the tokenizer looks one word past the `::`
+// and hands the parser three different tokens.
+//
+// **`in` walks or asks.** `for x in xs` walks a map, and `x in xs` asks whether
+// it holds something. Odin turns the operator off while it reads the head of a
+// `for`, and the tokenizer here does the same by handing a range clause an `in`
+// of its own, where only a range clause could stand.
+//
+// **Block comments nest.** `/* /* */ */` is one comment in Odin, which no
+// regular token can count.
+//
+// Two decisions about the tree are worth saying out loud.
+//
+// Types are expressions. That is not a simplification: Odin's own AST has no
+// separate type node, because `Point :: struct {}` really is a value bound to a
+// name and `[4]int` really is an expression. So `struct`, `[]T`, `map[K]V` and
+// `proc()` are alternatives of `expression` here, exactly as they are there.
+//
+// One field rule does three jobs. Struct fields, procedure parameters and
+// results are written the same way, down to the `using` in front and the string
+// tag behind, so one rule shape serves all three. It accepts a tag where only a
+// struct may carry one and a default where only a parameter may, which is the
+// usual trade: a grammar that is wrong about what the compiler will reject and
+// right about what it will accept.
+
+@precedence {
+  tag,
+  postfix @left,
+  unary @right,
+  literal @left,
+  mult @left,
+  add @left,
+  compare @left,
+  logicAnd @left,
+  logicOr @left,
+  range @left,
+  ternary @right,
+  else @right,
+  list @right,
+  statement
+}
+
+@top SourceFile { statementList }
+
+@skip { space | LineComment | BlockComment | FileTag }
+
+statementList { (statement semi | ";")* }
+
+// ── Statements ────────────────────────────────────────────────────────────────
+
+statement {
+  PackageDeclaration |
+  ImportDeclaration |
+  ForeignImportDeclaration |
+  ForeignBlock |
+  declaration |
+  AssignStatement |
+  ExpressionStatement |
+  Block |
+  IfStatement |
+  WhenStatement |
+  ForStatement |
+  SwitchStatement |
+  ReturnStatement |
+  DeferStatement |
+  BranchStatement |
+  UsingStatement |
+  LabeledStatement |
+  TagStatement |
+  AttributedStatement
+}
+
+// What may stand in the head of an `if`, a `for` or a `switch`, and on a line of
+// its own as well.
+simpleStatement { declaration | AssignStatement | ExpressionStatement }
+
+declaration {
+  ProcedureDeclaration |
+  TypeDeclaration |
+  ConstantDeclaration |
+  VariableDeclaration
+}
+
+ExpressionStatement { expression }
+
+Block { BlockBrace statementList "}" }
+
+PackageDeclaration { kw<"package"> PackageName }
+
+PackageName { Identifier }
+
+ImportDeclaration { kw<"import"> ImportAlias? String }
+
+ImportAlias { Identifier | wildcard }
+
+// The braced form names one library per platform, and names it with whatever
+// the platform put there: a path, or a constant holding one.
+ForeignImportDeclaration {
+  kw<"foreign"> kw<"import"> ImportAlias?
+  (String | BlockBrace (expression (fieldSep expression)*)? fieldSep? "}")
+}
+
+ForeignBlock { kw<"foreign"> (Identifier | wildcard)? Block }
+
+// `x := 1` is a name, a colon, an empty type and `= 1`: Odin has no `:=` token,
+// and what a declaration leaves out between the two is the type.
+VariableDeclaration {
+  kw<"using">? declNames ":" (TypeAnnotation ("=" valueList)? | "=" valueList)
+}
+
+ConstantDeclaration {
+  kw<"using">? declNames (ConstDefine valueList | ":" TypeAnnotation ":" valueList)
+}
+
+ProcedureDeclaration { declNames ProcDefine valueList }
+
+// `using Icon :: enum i32 {...}` brings the members of the type it declares into
+// the scope around it, which is why `using` stands on a declaration at all.
+TypeDeclaration { kw<"using">? declNames TypeDefine valueList }
+
+declNames { DeclName ("," DeclName)* }
+
+TypeAnnotation { expression }
+
+valueList { expression (!list "," expression)* }
+
+AssignStatement { expression (!list "," expression)* !list (AssignOp | "=") valueList }
+
+expressionList { expression (!list "," expression)* }
+
+UsingStatement { kw<"using"> expressionList }
+
+IfStatement {
+  kw<"if"> (simpleStatement ";")? expression body
+  (!else kw<"else"> (IfStatement | body))?
+}
+
+WhenStatement {
+  kw<"when"> expression body (!else kw<"else"> (WhenStatement | body))?
+}
+
+// Every body is a brace or a `do`, and a `do` takes exactly one statement.
+body { Block | DoBody }
+
+DoBody { kw<"do"> statement }
+
+ForStatement { kw<"for"> (RangeClause | ForClause | expression)? body }
+
+// `for i := 0; i < n; i += 1`. These semicolons are written ones: a line break
+// here would end the statement rather than the clause.
+ForClause { simpleStatement? ";" simpleStatement? ";" simpleStatement? }
+
+// `for x in xs` and `x in xs` are the same word doing two jobs. The tokenizer
+// hands a range clause its own `in`, so the operator is not left holding a
+// reading the parser would have to carry to the brace to settle.
+RangeClause { expressionList? RangeIn expression }
+
+SwitchStatement {
+  kw<"switch"> (simpleStatement ";")? (RangeClause | expression)? SwitchBody
+}
+
+SwitchBody { BlockBrace CaseClause* "}" }
+
+CaseClause { kw<"case"> (expression ("," expression)*)? ":" statementList }
+
+ReturnStatement { kw<"return"> (!statement expression (!list "," expression)*)? }
+
+DeferStatement { kw<"defer"> statement }
+
+BranchStatement { (kw<"break"> | kw<"continue">) Label? | kw<"fallthrough"> }
+
+LabeledStatement {
+  LabelName ":" (Block | IfStatement | ForStatement | SwitchStatement | TagStatement)
+}
+
+Label { Identifier }
+
+// `#partial switch`, `#reverse for`, `#unroll for`, `#no_bounds_check x := y`.
+// A directive says something about the statement behind it and leaves the
+// statement itself alone.
+TagStatement { statementDirective statement }
+
+// An attribute stands in front of the declaration it is about, on its own line
+// as often as not, and says nothing about how that declaration is read. It is a
+// wrapper here for the same reason it is one in Odin's parser: what follows is
+// an ordinary statement.
+AttributedStatement { Attribute semi? statement }
+
+Attribute { "@" (Identifier | "(" (AttributeItem ("," AttributeItem)*)? ","? ")") }
+
+AttributeItem { Identifier ("=" expression)? }
+
+// ── Expressions ───────────────────────────────────────────────────────────────
+
+expression {
+  Identifier |
+  Number |
+  String |
+  RawString |
+  Rune |
+  boolean |
+  nil_ |
+  Undefined |
+  Context |
+  wildcard |
+  ParenExpression |
+  MemberExpression |
+  ImplicitMember |
+  CallExpression |
+  IndexExpression |
+  SliceExpression |
+  MatrixIndexExpression |
+  TypeAssertion |
+  CompoundLiteral |
+  UntypedLiteral |
+  DerefExpression |
+  OrReturnExpression |
+  OrBranchExpression |
+  UnaryExpression |
+  BinaryExpression |
+  TernaryExpression |
+  CastExpression |
+  AutoCastExpression |
+  TagExpression |
+  Directive |
+  AsmExpression |
+  ProcedureLiteral |
+  ProcedureType |
+  ProcedureGroup |
+  StructType |
+  UnionType |
+  EnumType |
+  BitFieldType |
+  BitSetType |
+  MapType |
+  MatrixType |
+  ArrayType |
+  DynamicArrayType |
+  MultiPointerType |
+  PointerType |
+  DistinctType |
+  PolyType |
+  TypeidType |
+  EllipsisType
+}
+
+ParenExpression { "(" expression ")" }
+
+MemberExpression { expression !postfix ("." | ArrowOp) MemberName }
+
+MemberName { Identifier }
+
+ImplicitMember { "." MemberName }
+
+CallExpression { expression !postfix Arguments }
+
+Arguments { "(" (Argument ("," Argument)*)? ","? ")" }
+
+Argument { RangeOp? expression ("=" expression)? }
+
+IndexExpression { expression !postfix "[" expression "]" }
+
+MatrixIndexExpression { expression !postfix "[" expression "," expression "]" }
+
+SliceExpression { expression !postfix "[" expression? ":" expression? "]" }
+
+// `x.(T)` asks a union or an `any` what it holds, and `x.?` asks without naming
+// it.
+TypeAssertion { expression !postfix "." ("(" expression ")" | "?") }
+
+// A compound literal binds looser than the type prefixes, so `[]int{1, 2}` is a
+// literal of a slice type rather than a slice of a literal. That is Odin's own
+// reading: while it is parsing a type, a brace cannot open a literal.
+CompoundLiteral { expression !literal literalBody }
+
+// A literal with no type in front of it stands wherever the type it takes is
+// already known: `return {}`, `flags += {.Read, .Write}`, `{{1, 2}, {3, 4}}`.
+// Odin reads one anywhere an operand may stand, and refuses only on the left of
+// an assignment, where a brace would be a block instead. Which of the two a
+// brace opens is settled in the tokenizer.
+UntypedLiteral[@name=CompoundLiteral] { literalBody }
+
+literalBody { LiteralBrace (Element ("," Element)*)? ","? semi? "}" }
+
+Element { expression ("=" expression)? }
+
+DerefExpression { expression !postfix "^" }
+
+OrReturnExpression { expression !postfix kw<"or_return"> }
+
+OrBranchExpression { expression !postfix (kw<"or_break"> | kw<"or_continue">) Label? }
+
+UnaryExpression {
+  (ArithOp<"+" | "-"> | LogicOp<"!"> | BitOp<"~"> | AddressOp) !unary expression
+}
+
+CastExpression { (kw<"cast"> | kw<"transmute">) "(" expression ")" !unary expression }
+
+AutoCastExpression { kw<"auto_cast"> !unary expression }
+
+BinaryExpression {
+  expression !mult (ArithOp<"*" | "/" | "%" | "%%"> | BitOp<"&" | "&~" | "<<" | ">>">) expression |
+  expression !add (ArithOp<"+" | "-"> | BitOp<"|" | "~"> | kw<"in"> | kw<"not_in">) expression |
+  expression !compare CompareOp expression |
+  expression !logicAnd LogicOp<"&&"> expression |
+  expression !logicOr LogicOp<"||"> expression |
+  expression !range RangeOp expression
+}
+
+// Odin writes a conditional three ways: `cond ? a : b`, `a if cond else b`, and
+// `a when cond else b` for the one the compiler settles.
+TernaryExpression {
+  expression !ternary "?" expression ":" expression |
+  expression !ternary (kw<"if"> | kw<"when">) expression kw<"else"> expression |
+  expression !ternary kw<"or_else"> expression
+}
+
+// ── Procedures ────────────────────────────────────────────────────────────────
+
+ProcedureType { procedureSignature ~procBody }
+
+// A procedure's body is a brace or nothing. Odin also allows `do` and one
+// statement here, but nothing in its own standard library writes that, and
+// letting an unbraced statement end where a procedure literal may stand costs
+// the parser far more than the form is worth.
+ProcedureLiteral {
+  procedureSignature ~procBody (WhereClause (!tag procTag)*)? (Block | Undefined)
+}
+
+// The arrow in front of a result list is the same arrow as `x->f()`, so where a
+// procedure type could end and a member access could carry on, the results win.
+procedureSignature {
+  kw<"proc"> CallingConvention? Parameters (!postfix ArrowOp Results)? (!tag procTag)*
+}
+
+CallingConvention { String }
+
+Parameters { "(" (Parameter ("," Parameter)*)? ","? ")" }
+
+// `n: int`, `n := 4`, `n: int = 4`, and a bare type with no name at all. The
+// colon and the `=` are two tokens in Odin, so a parameter that leaves out its
+// type is written with both and nothing between them.
+Parameter {
+  fieldPrefix* (
+    parameterNames ":" (expression ("=" expression)? | "=" expression) |
+    expression
+  ) fieldTag?
+}
+
+parameterNames { DeclName ("," DeclName)* | PolyType }
+
+
+// What may stand in front of a parameter or a field: `using`, and the handful of
+// directives that say something about how the one field is passed. They are
+// named rather than left open, because a directive is also an expression and a
+// parameter may be nothing but its type.
+fieldPrefix { kw<"using"> | fieldDirective }
+
+fieldDirective {
+  directive<"#no_alias"> | directive<"#c_vararg"> | directive<"#const"> |
+  directive<"#any_int"> | directive<"#subtype"> | directive<"#by_ptr"> |
+  directive<"#no_broadcast"> | directive<"#no_capture">
+}
+
+// `-> int`, `-> (n: int, ok: bool)` and `-> !` for a procedure that never comes
+// back. A single unnamed result in parentheses is read as the parenthesised
+// expression it also is, which saves the parser from having to hold both.
+Results { ResultList | LogicOp<"!"> | expression }
+
+// A single unnamed result in parentheses is left to the parenthesised
+// expression it also is, which saves the parser from holding both readings
+// open. Every other shape is a list, told apart by its first element: a name,
+// or a second result behind the first.
+ResultList[@name=Parameters] {
+  "(" ")" |
+  "(" NamedResult ("," Parameter)* ","? ")" |
+  "(" BareResult ("," Parameter)+ ","? ")"
+}
+
+NamedResult[@name=Parameter] {
+  fieldPrefix* parameterNames ":" (expression ("=" expression)? | "=" expression)
+}
+
+BareResult[@name=Parameter] { expression }
+
+ProcedureGroup { kw<"proc"> BlockBrace (expression ("," expression)*)? ","? semi? "}" }
+
+WhereClause { kw<"where"> expression ("," expression)* }
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+StructType {
+  kw<"struct"> Parameters? structTag* WhereClause? BlockBrace fieldList? "}"
+}
+
+UnionType {
+  kw<"union"> Parameters? structTag* WhereClause?
+  BlockBrace (expression ("," expression)*)? ","? semi? "}"
+}
+
+EnumType {
+  kw<"enum"> expression? BlockBrace (EnumMember ("," EnumMember)*)? ","? semi? "}"
+}
+
+EnumMember { (MemberName | wildcard) ("=" expression)? }
+
+BitFieldType {
+  kw<"bit_field"> expression BlockBrace (BitFieldMember ("," BitFieldMember)*)? ","? semi? "}"
+}
+
+// The `|` that says how many bits a field takes is the same character as the
+// bitwise or, and only where it stands tells them apart. Odin reads the type in
+// front of it without operators at all, so the separator always wins.
+BitFieldMember { DeclName ":" bitFieldType "|" expression fieldTag? }
+
+// A backing type and nothing else: Odin reads what stands between the colon and
+// the `|` without operators, which is what keeps the `|` from being read as a
+// bitwise or.
+bitFieldType { Identifier (!postfix "." MemberName)* }
+
+BitSetType { kw<"bit_set"> "[" expression (";" expression)? "]" }
+
+MapType { kw<"map"> "[" expression "]" !unary expression }
+
+MatrixType { kw<"matrix"> "[" expression "," expression "]" !unary expression }
+
+// `[?]T` takes its length from the literal behind it, and `[$N]T` from whatever
+// the procedure was called with.
+ArrayType { "[" (expression | "?")? "]" !unary expression }
+
+DynamicArrayType { "[" kw<"dynamic"> "]" !unary expression }
+
+MultiPointerType { "[" "^" "]" !unary expression }
+
+PointerType { "^" !unary expression }
+
+DistinctType { kw<"distinct"> !unary expression }
+
+// `$T` is a name the caller fills in, and `$T/Slice` one they may only fill in
+// with something that matches.
+PolyType { "$" Identifier (!postfix "/" !unary expression)? }
+
+TypeidType { kw<"typeid"> (!postfix "/" !unary expression)? }
+
+EllipsisType { RangeOp !unary expression }
+
+// `#packed`, `#align(4)`, `#raw_union`. What a tag takes, when it takes
+// anything, is written in parentheses.
+structTag { Directive ParenExpression? }
+
+// Specialising a directive takes it out of the generic token, so the two that
+// are a procedure tag as well as a statement prefix have to be named back.
+procTag[@name=Directive] {
+  Directive | directive<"#bounds_check"> | directive<"#no_bounds_check">
+}
+
+fieldList { Field (fieldSep Field)* fieldSep? }
+
+Field {
+  fieldPrefix* (
+    fieldNames ":" (expression ("=" expression)? | "=" expression) |
+    expression
+  ) fieldTag?
+}
+
+// A struct field carries its serialisation tag behind its type, written as a
+// string of either sort. Backticks are the usual one, since a tag is full of
+// quotes.
+fieldTag { String | RawString }
+
+fieldNames { DeclName ("," DeclName)* | PolyType }
+
+
+fieldSep { "," | semi }
+
+// ── Directives and inline assembly ────────────────────────────────────────────
+
+// `#type` and `#soa` stand in front of something and change it; `#file` and
+// `#load` stand for a value. The first sort has to be told from the second, or
+// `#load("x")` would read as a directive applied to a parenthesis rather than as
+// a call.
+TagExpression { prefixDirective !unary expression }
+
+// A directive stands in front of an expression or in front of a statement, and
+// no directive does both here. Odin's own parser allows several of them either
+// way, but a grammar that left the choice open would have to carry both
+// readings of everything behind the directive, so each one is given the side its
+// own standard library uses it on.
+prefixDirective {
+  directive<"#type"> | directive<"#soa"> | directive<"#simd"> | directive<"#sparse"> |
+  directive<"#relative"> | directive<"#force_inline"> | directive<"#force_no_inline"> |
+  directive<"#row_major"> | directive<"#column_major">
+}
+
+statementDirective {
+  directive<"#partial"> | directive<"#unroll"> | directive<"#reverse"> |
+  directive<"#bounds_check"> | directive<"#no_bounds_check"> |
+  directive<"#type_assert"> | directive<"#no_type_assert">
+}
+
+// Inline assembly takes the types of what it reads and writes, and then two
+// strings: the assembly and the constraints.
+AsmExpression {
+  kw<"asm"> Parameters? (ArrowOp expression)?
+  BlockBrace (expression ("," expression)*)? ","? "}"
+}
+
+// ── Tokens ────────────────────────────────────────────────────────────────────
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+directive<term> { @specialize[@name=Directive]<Directive, term> }
+
+ArithOp<expr> { expr }
+BitOp<expr> { expr }
+LogicOp<expr> { expr }
+AddressOp[@name=BitOp] { "&" }
+
+// `true`, `false` and `nil` are ordinary identifiers to Odin's tokenizer, which
+// declares all three in `base:builtin` rather than reserving them. Reading them
+// as themselves is worth the one thing it costs: a variable named after one of
+// them, which no Odin source has.
+boolean { @specialize[@name=Boolean]<identifier, "true" | "false"> }
+
+nil_ { @specialize[@name=Nil]<identifier, "nil"> }
+
+Context { kw<"context"> }
+
+wildcard { @specialize[@name=Wildcard]<identifier, "_"> }
+
+Identifier { identifier }
+
+semi { ";" | insertedSemi }
+
+@external tokens comments from "./tokens" { LineComment, BlockComment }
+
+@external tokens braces from "./tokens" { BlockBrace, LiteralBrace }
+
+@external tokens defines from "./tokens" { ProcDefine, TypeDefine, ConstDefine }
+
+@external tokens names from "./tokens" { DeclName, LabelName }
+
+@external tokens rangeIn from "./tokens" { RangeIn[@name=in] }
+
+
+@external tokens semicolons from "./tokens" { insertedSemi }
+
+@context trackTokens from "./tokens"
+
+@tokens {
+  space[@export] { $[ \t\r\n\\]+ }
+
+  // `#+build linux` and its kind sit above the package clause and say whether
+  // the compiler should read the file at all.
+  FileTag { "#+" (![\n/] | "/" ![/*\n])* }
+
+  letter { $[_a-zA-Z\u{a1}-\u{10ffff}] }
+
+  digit { $[0-9] }
+
+  digits { digit (digit | "_")* }
+
+  identifier[@export] { letter (letter | digit)* }
+
+  Number {
+    "0" $[bodz] $[0-9a-zA-Z_]+ |
+    "0x" $[0-9a-fA-F_]+ |
+    "0h" $[0-9a-fA-F_]+ |
+    (digits ("." digits)? | "." digits) ($[eE] $[+\-]? digits)? $[ijk]?
+  }
+
+  String[isolate] { '"' (![\\\n"] | "\\" ![\n])* '"'? }
+
+  RawString[isolate] { "`" ![`]* "`" }
+
+  Rune[isolate] { "'" (![\\\n'] | "\\" ![\n])* "'"? }
+
+  Directive { "#" $[a-zA-Z_] (letter | digit)* }
+
+  AssignOp { ($[+\-*/%&|~] | "%%" | "&~" | "<<" | ">>" | "&&" | "||") "=" }
+
+  CompareOp { "==" | "!=" | "<" | ">" | "<=" | ">=" }
+
+  RangeOp { "..<" | "..=" | ".." }
+
+  Undefined { "---" }
+
+  ArrowOp[@name="->"] { "->" }
+
+  "+" "-" "*" "/" "%" "%%" "&" "|" "~" "&~" "<<" ">>" "&&" "||" "!"[@export=not]
+
+  "(" ")"[@export=closeParen]
+  "[" "]"[@export=closeBracket]
+  "}"[@export=closeBrace]
+  "^"[@export=pointer] "?"[@export=question]
+  "$" "@" "=" ":" ";" "," "."
+
+  @precedence { Undefined, ArrowOp, AssignOp, "-" }
+  @precedence { AssignOp, "<<", ">>", "&&", "||", "&~", "%%", CompareOp, "&", "|", "~", "%", "!" }
+  @precedence { RangeOp, Number, "." }
+  @precedence { FileTag, Directive }
+  @precedence { Number, identifier }
+}
+
+@detectDelim

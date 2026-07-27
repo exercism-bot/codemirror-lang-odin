@@ -1,0 +1,131 @@
+# A line break ends a statement and a brace on the next line does not
+
+package main
+
+main :: proc()
+{
+	x := 1
+	y := 2
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,VariableDeclaration(DeclName,":","=",Number),VariableDeclaration(DeclName,":","=",Number),"}"))))
+
+# An if takes a statement before its condition, and an else behind its body
+
+package main
+
+main :: proc() {
+	if n, ok := lookup(k); ok {
+		use(n)
+	} else if n > 0 {
+		fail()
+	} else {
+		return
+	}
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,IfStatement(if,VariableDeclaration(DeclName,",",DeclName,":","=",CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))),";",Identifier,Block(BlockBrace,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))),"}"),else,IfStatement(if,BinaryExpression(Identifier,CompareOp,Number),Block(BlockBrace,ExpressionStatement(CallExpression(Identifier,Arguments("(",")"))),"}"),else,Block(BlockBrace,ReturnStatement(return),"}"))),"}"))))
+
+# A for is a range, a clause, a condition, or nothing at all
+
+package main
+
+main :: proc() {
+	for k, v in table {
+		use(k, v)
+	}
+	for i := 0; i < n; i += 1 {
+	}
+	for ready {
+	}
+	for {
+		break
+	}
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,ForStatement(for,RangeClause(Identifier,",",Identifier,in,Identifier),Block(BlockBrace,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),",",Argument(Identifier),")"))),"}")),ForStatement(for,ForClause(VariableDeclaration(DeclName,":","=",Number),";",ExpressionStatement(BinaryExpression(Identifier,CompareOp,Identifier)),";",AssignStatement(Identifier,AssignOp,Number)),Block(BlockBrace,"}")),ForStatement(for,Identifier,Block(BlockBrace,"}")),ForStatement(for,Block(BlockBrace,BranchStatement(break),"}")),"}"))))
+
+# A label belongs to the loop it names and to the break that leaves it
+
+package main
+
+main :: proc() {
+	outer: for x in xs {
+		for y in ys {
+			continue outer
+		}
+	}
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,LabeledStatement(LabelName,":",ForStatement(for,RangeClause(Identifier,in,Identifier),Block(BlockBrace,ForStatement(for,RangeClause(Identifier,in,Identifier),Block(BlockBrace,BranchStatement(continue,Label(Identifier)),"}")),"}"))),"}"))))
+
+# A switch keeps its cases, and a partial one says so
+
+package main
+
+main :: proc() {
+	#partial switch tag {
+	case .Start:
+		seek(0)
+		fallthrough
+	case .End, .Current:
+		seek(1)
+	case:
+		return
+	}
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,TagStatement(Directive,SwitchStatement(switch,Identifier,SwitchBody(BlockBrace,CaseClause(case,ImplicitMember(".",MemberName(Identifier)),":",ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Number),")"))),BranchStatement(fallthrough)),CaseClause(case,ImplicitMember(".",MemberName(Identifier)),",",ImplicitMember(".",MemberName(Identifier)),":",ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Number),")")))),CaseClause(case,":",ReturnStatement(return)),"}"))),"}"))))
+
+# A when is decided before the program runs
+
+package main
+
+when ODIN_OS == .Windows {
+	PATH :: "C:\\"
+} else {
+	PATH :: "/"
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),WhenStatement(when,BinaryExpression(Identifier,CompareOp,ImplicitMember(".",MemberName(Identifier))),Block(BlockBrace,ConstantDeclaration(DeclName,ConstDefine,String),"}"),else,Block(BlockBrace,ConstantDeclaration(DeclName,ConstDefine,String),"}")))
+
+# A do takes one statement where a brace would take many
+
+package main
+
+main :: proc() {
+	if ready do run()
+	for x in xs do use(x)
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,IfStatement(if,Identifier,DoBody(do,ExpressionStatement(CallExpression(Identifier,Arguments("(",")"))))),ForStatement(for,RangeClause(Identifier,in,Identifier),DoBody(do,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))))),"}"))))
+
+# A defer runs the statement behind it at the end
+
+package main
+
+main :: proc() {
+	f := open(path)
+	defer close(f)
+	defer if failed {
+		remove(path)
+	}
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,VariableDeclaration(DeclName,":","=",CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))),DeferStatement(defer,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),")")))),DeferStatement(defer,IfStatement(if,Identifier,Block(BlockBrace,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))),"}"))),"}"))))

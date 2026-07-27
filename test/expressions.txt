@@ -1,0 +1,117 @@
+# A brace after a type is a value, and a brace where a body could stand is a body
+
+package main
+
+main :: proc() {
+	p := Point{x = 1, y = 2}
+	if p == (Point{}) {
+		return
+	}
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,VariableDeclaration(DeclName,":","=",CompoundLiteral(Identifier,LiteralBrace,Element(Identifier,"=",Number),",",Element(Identifier,"=",Number),"}")),IfStatement(if,BinaryExpression(Identifier,CompareOp,ParenExpression("(",CompoundLiteral(Identifier,LiteralBrace,"}"),")")),Block(BlockBrace,ReturnStatement(return),"}")),"}"))))
+
+# A literal with no type takes the type it is given
+
+package main
+
+main :: proc() -> (Point, bool) {
+	flags += {.Read, .Write}
+	grid := [2][2]int{{1, 2}, {3, 4}}
+	return {}, false
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),"->",Results(Parameters("(",Parameter(Identifier),",",Parameter(Identifier),")")),Block(BlockBrace,AssignStatement(Identifier,AssignOp,CompoundLiteral(LiteralBrace,Element(ImplicitMember(".",MemberName(Identifier))),",",Element(ImplicitMember(".",MemberName(Identifier))),"}")),VariableDeclaration(DeclName,":","=",CompoundLiteral(ArrayType("[",Number,"]",ArrayType("[",Number,"]",Identifier)),LiteralBrace,Element(CompoundLiteral(LiteralBrace,Element(Number),",",Element(Number),"}")),",",Element(CompoundLiteral(LiteralBrace,Element(Number),",",Element(Number),"}")),"}")),ReturnStatement(return,CompoundLiteral(LiteralBrace,"}"),",",Boolean),"}"))))
+
+# Types are expressions, so a type stands where a value stands
+
+package main
+
+main :: proc() {
+	size := size_of([4]f32)
+	m: map[string][dynamic]int
+	p: ^[^]u8
+	t: matrix[4, 4]f32
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,VariableDeclaration(DeclName,":","=",CallExpression(Identifier,Arguments("(",Argument(ArrayType("[",Number,"]",Identifier)),")"))),VariableDeclaration(DeclName,":",TypeAnnotation(MapType(map,"[",Identifier,"]",DynamicArrayType("[",dynamic,"]",Identifier)))),VariableDeclaration(DeclName,":",TypeAnnotation(PointerType("^",MultiPointerType("[","^","]",Identifier)))),VariableDeclaration(DeclName,":",TypeAnnotation(MatrixType(matrix,"[",Number,",",Number,"]",Identifier))),"}"))))
+
+# An error is passed up the way it came down
+
+package main
+
+read :: proc() -> (int, Error) {
+	n := parse(s) or_return
+	v := lookup(k) or_else 0
+	return n + v, nil
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),"->",Results(Parameters("(",Parameter(Identifier),",",Parameter(Identifier),")")),Block(BlockBrace,VariableDeclaration(DeclName,":","=",OrReturnExpression(CallExpression(Identifier,Arguments("(",Argument(Identifier),")")),or_return)),VariableDeclaration(DeclName,":","=",TernaryExpression(CallExpression(Identifier,Arguments("(",Argument(Identifier),")")),or_else,Number)),ReturnStatement(return,BinaryExpression(Identifier,ArithOp("+"),Identifier),",",Nil),"}"))))
+
+# A call may name its arguments and a cast may not
+
+package main
+
+main :: proc() {
+	log(msg, level = .Warn)
+	n := cast(int)x
+	b := transmute(u32)f
+	v := x.(Value)
+	q := y.?
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),",",Argument(Identifier,"=",ImplicitMember(".",MemberName(Identifier))),")"))),VariableDeclaration(DeclName,":","=",CastExpression(cast,"(",Identifier,")",Identifier)),VariableDeclaration(DeclName,":","=",CastExpression(transmute,"(",Identifier,")",Identifier)),VariableDeclaration(DeclName,":","=",TypeAssertion(Identifier,".","(",Identifier,")")),VariableDeclaration(DeclName,":","=",TypeAssertion(Identifier,".","?")),"}"))))
+
+# An operator binds as tightly as Odin says it does
+
+package main
+
+main :: proc() {
+	n := a + b * c
+	ok := x < y && !z
+	m := flags & ~mask | bit
+	r := cond ? a : b
+	s := a if cond else b
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,VariableDeclaration(DeclName,":","=",BinaryExpression(Identifier,ArithOp("+"),BinaryExpression(Identifier,ArithOp("*"),Identifier))),VariableDeclaration(DeclName,":","=",BinaryExpression(BinaryExpression(Identifier,CompareOp,Identifier),LogicOp("&&"),UnaryExpression(LogicOp("!"),Identifier))),VariableDeclaration(DeclName,":","=",BinaryExpression(BinaryExpression(Identifier,BitOp("&"),UnaryExpression(BitOp("~"),Identifier)),BitOp("|"),Identifier)),VariableDeclaration(DeclName,":","=",TernaryExpression(Identifier,"?",Identifier,":",Identifier)),VariableDeclaration(DeclName,":","=",TernaryExpression(Identifier,if,Identifier,else,Identifier)),"}"))))
+
+# A comment inside a comment is closed twice
+
+package main
+
+/* outer /* inner */ still the comment */
+main :: proc() {
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),BlockComment,ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,"}"))))
+
+# A procedure is a value, and so is a group of them
+
+package main
+
+add :: proc{add_int, add_f32}
+run :: proc() {
+	f := proc(x: int) -> int {
+		return x
+	}
+	use(f)
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureGroup(proc,BlockBrace,Identifier,",",Identifier,"}")),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",")"),Block(BlockBrace,VariableDeclaration(DeclName,":","=",ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",Identifier),")"),"->",Results(Identifier),Block(BlockBrace,ReturnStatement(return,Identifier),"}"))),ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(Identifier),")"))),"}"))))
