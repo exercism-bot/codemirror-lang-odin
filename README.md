@@ -10,6 +10,9 @@ CodeMirror has never shipped Odin, and there is no stream mode from CodeMirror 5
 to fall back on either, so an Odin file in a CodeMirror 6 editor has until now
 been plain text. No Lezer grammar for Odin existed anywhere before this one.
 
+Written in part for [CodinCod](https://codincod.com/), a competitive coding
+platform, where it colours the editor people solve puzzles in.
+
 This code is released under an
 [MIT license](https://codeberg.org/reeven/codemirror-lang-odin/src/branch/master/LICENSE).
 
