@@ -59,7 +59,7 @@ parser rejects as well (`-> (A, B, C, ...)`), and which the compiler never reads
 as ordinary Odin.
 
 The corpus does not ship with this package. It is BSD-3 and belongs to the Odin
-project, so `test/corpus.ts` takes the path to your own copy of it.
+project, so `npm run corpus` takes the path to your own copy of it.
 
 ## What a tokenizer has to settle
 
