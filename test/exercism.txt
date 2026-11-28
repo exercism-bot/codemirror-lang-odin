@@ -1,0 +1,97 @@
+# Error handling with or_return and defer
+
+package main
+
+import "core:strconv"
+
+parse :: proc(s: string) -> (n: int, ok: bool) {
+	n = strconv.parse_int(s) or_return
+	defer free_all(context.temp_allocator)
+	return n, true
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ImportDeclaration(import,String),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",Identifier),")"),"->",Results(Parameters("(",Parameter(DeclName,":",Identifier),",",Parameter(DeclName,":",Identifier),")")),Block(BlockBrace,AssignStatement(Identifier,"=",OrReturnExpression(CallExpression(MemberExpression(Identifier,".",MemberName(Identifier)),Arguments("(",Argument(Identifier),")")),or_return)),DeferStatement(defer,ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(MemberExpression(Context(context),".",MemberName(Identifier))),")")))),ReturnStatement(return,Identifier,",",Boolean),"}"))))
+
+# A test procedure with an attribute
+
+package main
+
+import "core:testing"
+
+@(test)
+test_add :: proc(t: ^testing.T) {
+	testing.expect_value(t, add(1, 2), 3)
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),ImportDeclaration(import,String),AttributedStatement(Attribute("@","(",AttributeItem(Identifier),")"),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",PointerType("^",MemberExpression(Identifier,".",MemberName(Identifier)))),")"),Block(BlockBrace,ExpressionStatement(CallExpression(MemberExpression(Identifier,".",MemberName(Identifier)),Arguments("(",Argument(Identifier),",",Argument(CallExpression(Identifier,Arguments("(",Argument(Number),",",Argument(Number),")"))),",",Argument(Number),")"))),"}")))))
+
+# Maps, slices, dynamic arrays and distinct types
+
+package main
+
+Score :: distinct int
+
+tally :: proc(words: []string) -> map[string]Score {
+	counts := make(map[string]Score)
+	seen: [dynamic]string
+	for word in words {
+		counts[word] += 1
+		append(&seen, word)
+	}
+	return counts
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),TypeDeclaration(DeclName,TypeDefine,DistinctType(distinct,Identifier)),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",ArrayType("[","]",Identifier)),")"),"->",Results(MapType(map,"[",Identifier,"]",Identifier)),Block(BlockBrace,VariableDeclaration(DeclName,":","=",CallExpression(Identifier,Arguments("(",Argument(MapType(map,"[",Identifier,"]",Identifier)),")"))),VariableDeclaration(DeclName,":",TypeAnnotation(DynamicArrayType("[",dynamic,"]",Identifier))),ForStatement(for,RangeClause(Identifier,in,Identifier),Block(BlockBrace,AssignStatement(IndexExpression(Identifier,"[",Identifier,"]"),AssignOp,Number),ExpressionStatement(CallExpression(Identifier,Arguments("(",Argument(UnaryExpression(BitOp("&"),Identifier)),",",Argument(Identifier),")"))),"}")),ReturnStatement(return,Identifier),"}"))))
+
+# A partial switch over an enum, and a union type switch
+
+package main
+
+Color :: enum u8 { Red, Green, Blue }
+Value :: union { int, string }
+
+name :: proc(c: Color) -> string {
+	#partial switch c {
+	case .Red:
+		return "red"
+	}
+	return "other"
+}
+
+describe :: proc(v: Value) -> int {
+	switch x in v {
+	case int:
+		return x
+	case string:
+		return len(x)
+	}
+	return 0
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),TypeDeclaration(DeclName,TypeDefine,EnumType(enum,Identifier,BlockBrace,EnumMember(MemberName(Identifier)),",",EnumMember(MemberName(Identifier)),",",EnumMember(MemberName(Identifier)),"}")),TypeDeclaration(DeclName,TypeDefine,UnionType(union,BlockBrace,Identifier,",",Identifier,"}")),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",Identifier),")"),"->",Results(Identifier),Block(BlockBrace,TagStatement(Directive,SwitchStatement(switch,Identifier,SwitchBody(BlockBrace,CaseClause(case,ImplicitMember(".",MemberName(Identifier)),":",ReturnStatement(return,String)),"}"))),ReturnStatement(return,String),"}"))),ProcedureDeclaration(DeclName,ProcDefine,ProcedureLiteral(proc,Parameters("(",Parameter(DeclName,":",Identifier),")"),"->",Results(Identifier),Block(BlockBrace,SwitchStatement(switch,RangeClause(Identifier,in,Identifier),SwitchBody(BlockBrace,CaseClause(case,Identifier,":",ReturnStatement(return,Identifier)),CaseClause(case,Identifier,":",ReturnStatement(return,CallExpression(Identifier,Arguments("(",Argument(Identifier),")")))),"}")),ReturnStatement(return,Number),"}"))))
+
+# Compile-time when and a struct with a parapoly parameter
+
+package main
+
+Stack :: struct($T: typeid) {
+	items: [dynamic]T,
+}
+
+when ODIN_OS == .Windows {
+	NEWLINE :: "\r\n"
+} else {
+	NEWLINE :: "\n"
+}
+
+==>
+
+SourceFile(PackageDeclaration(package,PackageName(Identifier)),TypeDeclaration(DeclName,TypeDefine,StructType(struct,Parameters("(",Parameter(PolyType("$",Identifier),":",TypeidType(typeid)),")"),BlockBrace,Field(DeclName,":",DynamicArrayType("[",dynamic,"]",Identifier)),",","}")),WhenStatement(when,BinaryExpression(Identifier,CompareOp,ImplicitMember(".",MemberName(Identifier))),Block(BlockBrace,ConstantDeclaration(DeclName,ConstDefine,String),"}"),else,Block(BlockBrace,ConstantDeclaration(DeclName,ConstDefine,String),"}")))

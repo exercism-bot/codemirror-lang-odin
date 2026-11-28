@@ -1,6 +1,38 @@
-# @codincod/codemirror-lang-odin [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-odin.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-odin)
+# @exercism/codemirror-lang-odin
 
-[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-odin/src/branch/master/CHANGELOG.md) ]
+This is Exercism's fork of
+[@codincod/codemirror-lang-odin](https://codeberg.org/reeven/codemirror-lang-odin),
+written by CodinCod. Exercism uses it in the Odin editor on
+[exercism.org](https://exercism.org). Our changes live on the `exercism` branch,
+and `master` follows upstream.
+
+The fork changes the completion. The grammar is upstream's.
+
+- Completion offers the names declared in the file that are in scope at the
+  cursor. That covers procedures, types, constants, variables, parameters,
+  named results, type parameters such as `$T`, the names bound by `for ... in`,
+  `switch ... in` and the heads of `if` and `for`, and imported packages. A
+  local variable is offered only after its declaration.
+- After a package name such as `fmt.`, `strings.`, `slice.` or `math.`, it
+  offers that package's procedures (with their parameters), types and
+  constants. It knows the common `core:` packages and `base:intrinsics`, and
+  follows import aliases.
+- After a variable of a struct type declared in the file, it offers the
+  struct's fields. After an enum's name, or a bare `.`, it offers the members
+  of the enums in the file.
+- It offers snippets for `package`, `import`, `main`, procedures, structs,
+  enums, unions, distinct types, `if`, `when`, the `for` loops, both kinds of
+  `switch`, `defer` and test procedures.
+- It offers the builtin procedures, including the ones `base:runtime` provides
+  such as `append` and `delete_key`, directives after `#`, attributes inside
+  `@()`, and package paths inside an import's string. It offers nothing in
+  other strings and in comments.
+
+`src/packages.ts` holds the package lists. `npm run packages -- <path to the
+Odin compiler's source>` writes it again from the packages in that checkout.
+It keeps only the names, kinds and signatures, and no documentation.
+
+The rest of this README is upstream's.
 
 This package implements Odin language support for the
 [CodeMirror](https://codemirror.net/) code editor, using a
@@ -20,7 +52,7 @@ This code is released under an
 
 ```javascript
 import {EditorView, basicSetup} from "codemirror"
-import {odin} from "@codincod/codemirror-lang-odin"
+import {odin} from "@exercism/codemirror-lang-odin"
 
 const view = new EditorView({
   parent: document.body,

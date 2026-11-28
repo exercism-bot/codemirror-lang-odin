@@ -1,6 +1,6 @@
 {
-  "name": "@codincod/codemirror-lang-odin",
-  "version": "0.2.0",
+  "name": "@exercism/codemirror-lang-odin",
+  "version": "0.2.0-exercism.1",
   "description": "Odin language support for the CodeMirror code editor",
   "keywords": [
     "editor",
@@ -27,6 +27,7 @@
     "build": "rm -rf dist && lezer-generator src/odin.grammar -o src/parser.js && cm-buildhelper src/odin.ts",
     "build-debug": "lezer-generator src/odin.grammar --names -o src/parser.js && cm-buildhelper src/odin.ts",
     "prepare": "npm run build",
+    "packages": "node scripts/packages.mjs",
     "test": "npm run build && node --test \"test/*.test.ts\"",
     "measure": "npm run build && node ../lezer-survey/src/cli.ts measure --group parent",
     "fuzz": "npm run build && node ../lezer-survey/src/cli.ts fuzz",
@@ -35,6 +36,7 @@
   "dependencies": {
     "@codemirror/autocomplete": "^6.0.0",
     "@codemirror/language": "^6.0.0",
+    "@lezer/common": "^1.0.0",
     "@lezer/highlight": "^1.0.0",
     "@lezer/lr": "^1.0.0"
   },
@@ -44,9 +46,12 @@
     "@lezer/generator": "^1.7.0",
     "typescript": "^5.6.0"
   },
-  "homepage": "https://codincod.com/",
+  "homepage": "https://github.com/exercism/codemirror-lang-odin",
   "repository": {
     "type": "git",
-    "url": "https://codeberg.org/reeven/codemirror-lang-odin"
+    "url": "https://github.com/exercism/codemirror-lang-odin"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
