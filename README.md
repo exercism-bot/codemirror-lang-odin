@@ -3,8 +3,7 @@
 This is Exercism's fork of
 [@codincod/codemirror-lang-odin](https://codeberg.org/reeven/codemirror-lang-odin),
 written by CodinCod. Exercism uses it in the Odin editor on
-[exercism.org](https://exercism.org). Our changes live on the `exercism` branch,
-and `master` follows upstream.
+[exercism.org](https://exercism.org). Our changes are on the `main` branch.
 
 The fork changes the completion. The grammar is upstream's.
 
@@ -15,22 +14,23 @@ The fork changes the completion. The grammar is upstream's.
   local variable is offered only after its declaration.
 - After a package name such as `fmt.`, `strings.`, `slice.` or `math.`, it
   offers that package's procedures (with their parameters), types and
-  constants. It knows the common `core:` packages and `base:intrinsics`, and
-  follows import aliases.
+  constants. It has lists for the common `core:` packages and `base:intrinsics`,
+  and follows import aliases.
 - After a variable of a struct type declared in the file, it offers the
   struct's fields. After an enum's name, or a bare `.`, it offers the members
   of the enums in the file.
 - It offers snippets for `package`, `import`, `main`, procedures, structs,
   enums, unions, distinct types, `if`, `when`, the `for` loops, both kinds of
   `switch`, `defer` and test procedures.
-- It offers the builtin procedures, including the ones `base:runtime` provides
+- It offers the builtin procedures, including those provided by `base:runtime`,
   such as `append` and `delete_key`, directives after `#`, attributes inside
   `@()`, and package paths inside an import's string. It offers nothing in
   other strings and in comments.
 
-`src/packages.ts` holds the package lists. `npm run packages -- <path to the
-Odin compiler's source>` writes it again from the packages in that checkout.
-It keeps only the names, kinds and signatures, and no documentation.
+`src/packages.ts` holds the package lists. To regenerate it, run
+`npm run packages -- <path to the Odin compiler's source>`. The command reads
+the packages in that source tree and keeps only names, kinds and signatures,
+without documentation.
 
 The rest of this README is upstream's.
 
